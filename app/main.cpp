@@ -19,9 +19,9 @@ int main() {
   constexpr float window_height{720};
 
   // Grid parameters
-  constexpr float grid_width{200.0f};
-  constexpr float grid_height{200.0f};
-  constexpr float grid_length{200.0f};
+  constexpr float grid_width{320.0f};
+  constexpr float grid_height{320.0f};
+  constexpr float grid_length{320.0f};
   constexpr float grid_interval{20.0f};
 
   constexpr Grid XY{Vector3{0.0f, 0.0f, -grid_length / 2},
@@ -56,7 +56,7 @@ int main() {
   constexpr float max_position{grid_width / 2};
   constexpr float min_velocity{-10.0f};
   constexpr float max_velocity{10.0f};
-  constexpr int num_particles{100};
+  constexpr int num_particles{5000};
 
   // Generate random
   Random random;
@@ -91,6 +91,7 @@ int main() {
 
   InitWindow(window_width, window_height, "3D Particle Collision Simulator");
   SetTargetFPS(60);
+  Model sphere{LoadModelFromMesh(GenMeshSphere(1.0f, 12, 12))};
 
   Camera3D camera{.position{350.0f, 350.0f, 350.0f},
                   .target{0.0f, 0.0f, 0.0f},
@@ -161,7 +162,8 @@ int main() {
                   grid_length, BLACK);
 
     for (auto &particle : particles) {
-      particle.draw();
+      DrawModel(sphere, particle.get_position(), particle.get_radius(),
+                particle.get_colour());
     }
 
     EndMode3D();
