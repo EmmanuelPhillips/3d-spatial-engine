@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <utility>
 #include <vector>
 
 #include "grid.hpp"
@@ -19,10 +18,10 @@ int main() {
   constexpr float window_height{720};
 
   // Grid parameters
-  constexpr float grid_width{320.0f};
-  constexpr float grid_height{320.0f};
-  constexpr float grid_length{320.0f};
-  constexpr float grid_interval{20.0f};
+  constexpr float grid_width{400.0f};
+  constexpr float grid_height{400.0f};
+  constexpr float grid_length{400.0f};
+  constexpr float grid_interval{25.0f};
 
   constexpr Grid XY{Vector3{0.0f, 0.0f, -grid_length / 2},
                     Vector3{1.0f, 0.0f, 0.0f},
@@ -99,9 +98,28 @@ int main() {
                   .fovy = 45.0f,
                   .projection = CAMERA_PERSPECTIVE};
 
+  // Collision mode toggle (press O) and smoothed step time in milliseconds
+  bool use_octree{true};
+  double step_ms{0.0};
+
+  auto try_collide = [](Particle &p1, Particle &p2) {
+    auto hit{Physics::check_particle_collision(p1, p2)};
+    if (hit) {
+      Physics::resolve_particle_overlap(p1, p2, *hit);
+      Physics::resolve_particle_velocity(p1, p2, *hit);
+    }
+  };
+
   while (!WindowShouldClose()) {
 
     const float delta_time{GetFrameTime()};
+
+    if (IsKeyPressed(KEY_O)) {
+      use_octree = !use_octree;
+    }
+
+    // Timed section: integration, broad phase and collision resolution
+    const double t0{GetTime()};
 
     for (auto &particle : particles) {
       particle.update(delta_time);
@@ -110,47 +128,42 @@ int main() {
                                           grid_length / 2);
     }
 
-    octtree.clear();
+    if (use_octree) {
+      octtree.clear();
 
-    for (auto &particle : particles) {
-      octtree.insert(&particle);
-    }
+      for (auto &particle : particles) {
+        octtree.insert(&particle);
+      }
 
-    std::vector<std::pair<std::size_t, std::size_t>> candidate_pairs;
+      for (std::size_t i{0}; i < particles.size(); ++i) {
+        for (auto *candidate :
+             octtree.query(particles[i], max_particle_radius)) {
+          const auto j{static_cast<std::size_t>(candidate - particles.data())};
 
-    for (std::size_t i{0}; i < particles.size(); ++i) {
+          if (j <= i) {
+            continue;
+          }
 
-      auto candidates{octtree.query(particles[i], max_particle_radius)};
-
-      for (auto *candidate : candidates) {
-
-        const auto candidate_index{
-            static_cast<std::size_t>(candidate - particles.data())};
-
-        if (candidate_index <= i) {
-          continue;
+          try_collide(particles[i], particles[j]);
         }
-
-        candidate_pairs.emplace_back(i, candidate_index);
+      }
+    } else {
+      for (std::size_t i{0}; i < particles.size(); ++i) {
+        for (std::size_t j{i + 1}; j < particles.size(); ++j) {
+          try_collide(particles[i], particles[j]);
+        }
       }
     }
 
-    for (const auto &pair : candidate_pairs) {
-
-      Particle &p1{particles[pair.first]};
-      Particle &p2{particles[pair.second]};
-
-      auto collision_occured{Physics::check_particle_collision(p1, p2)};
-
-      if (collision_occured) {
-        Physics::resolve_particle_overlap(p1, p2, *collision_occured);
-        Physics::resolve_particle_velocity(p1, p2, *collision_occured);
-      }
-    }
+    const double ms{(GetTime() - t0) * 1000.0};
+    step_ms = 0.95 * step_ms + 0.05 * ms;
 
     BeginDrawing();
     ClearBackground(RAYWHITE);
     DrawFPS(0, 0);
+    DrawText(TextFormat("%s  step: %.2f ms",
+                        use_octree ? "octree" : "brute force", step_ms),
+             0, 24, 20, BLACK);
 
     BeginMode3D(camera);
 
